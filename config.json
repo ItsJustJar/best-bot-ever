@@ -1,0 +1,24 @@
+{
+  "categories": [
+    {
+      "label": "General",
+      "value": "general",
+      "channelId": "CHANNEL_ID_HERE"
+    },
+    {
+      "label": "Features",
+      "value": "features",
+      "channelId": "CHANNEL_ID_HERE"
+    },
+    {
+      "label": "Bug Reports",
+      "value": "bugs",
+      "channelId": "CHANNEL_ID_HERE"
+    },
+    {
+      "label": "QoL Improvements",
+      "value": "qol",
+      "channelId": "CHANNEL_ID_HERE"
+    }
+  ]
+}
