@@ -3,22 +3,22 @@
     {
       "label": "General",
       "value": "general",
-      "channelId": "CHANNEL_ID_HERE"
+      "channelId": "1492256916561203432"
     },
     {
       "label": "Features",
       "value": "features",
-      "channelId": "CHANNEL_ID_HERE"
+      "channelId": "1492256916561203432"
     },
     {
       "label": "Bug Reports",
       "value": "bugs",
-      "channelId": "CHANNEL_ID_HERE"
+      "channelId": "1492256916561203432"
     },
     {
       "label": "QoL Improvements",
       "value": "qol",
-      "channelId": "CHANNEL_ID_HERE"
+      "channelId": "1492256916561203432"
     }
   ]
 }

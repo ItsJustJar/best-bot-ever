@@ -1,4 +1,5 @@
 require('dotenv').config();
+const fs = require('fs');
 const {
   Client,
   GatewayIntentBits,
@@ -15,35 +16,51 @@ const config = require('./config.json');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-const suggestions = new Map();
-let counter = 0;
+const DATA_FILE = './data.json';
+
+function loadData() {
+  if (!fs.existsSync(DATA_FILE)) return { suggestions: {}, counter: 0 };
+  try {
+    return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  } catch {
+    return { suggestions: {}, counter: 0 };
+  }
+}
+
+function saveData() {
+  const obj = { suggestions: {}, counter };
+  for (const [k, v] of suggestions.entries()) obj.suggestions[k] = v;
+  fs.writeFileSync(DATA_FILE, JSON.stringify(obj, null, 2));
+}
+
+const stored = loadData();
+const suggestions = new Map(Object.entries(stored.suggestions).map(([k, v]) => [parseInt(k), v]));
+let counter = stored.counter;
 
 function buildEmbed(entry, id) {
-  const { author, text, categoryLabel, upvoters, downvoters, status } = entry;
-
   const statusText =
-    status === 'accepted' ? '✅ Accepted' :
-    status === 'denied'   ? '❌ Denied'   :
-                            '🕐 Pending';
+    entry.status === 'accepted' ? '✅ Accepted' :
+    entry.status === 'denied'   ? '❌ Denied'   :
+                                  '🕐 Pending';
 
   const color =
-    status === 'accepted' ? 0x57f287 :
-    status === 'denied'   ? 0xed4245 :
-                            0x5865f2;
+    entry.status === 'accepted' ? 0x57f287 :
+    entry.status === 'denied'   ? 0xed4245 :
+                                  0x5865f2;
 
   return new EmbedBuilder()
     .setTitle(`Suggestion #${id}`)
-    .setDescription(text)
+    .setDescription(entry.text)
     .setColor(color)
     .addFields(
-      { name: 'Category', value: categoryLabel, inline: true },
-      { name: 'Status',   value: statusText,    inline: true },
-      { name: '\u200b',   value: '\u200b',       inline: true },
-      { name: '👍 Upvotes',   value: String(upvoters.length),   inline: true },
-      { name: '👎 Downvotes', value: String(downvoters.length), inline: true },
+      { name: 'Category', value: entry.categoryLabel, inline: true },
+      { name: 'Status',   value: statusText,           inline: true },
+      { name: '\u200b',   value: '\u200b',              inline: true },
+      { name: '👍 Upvotes',   value: String(entry.upvoters.length),   inline: true },
+      { name: '👎 Downvotes', value: String(entry.downvoters.length), inline: true },
     )
-    .setFooter({ text: `Submitted by ${author.username}`, iconURL: author.displayAvatarURL() })
-    .setTimestamp();
+    .setFooter({ text: `Submitted by ${entry.authorTag}` })
+    .setTimestamp(entry.timestamp);
 }
 
 function buildButtons(id, disabled = false) {
@@ -62,7 +79,6 @@ function buildButtons(id, disabled = false) {
 }
 
 client.on('interactionCreate', async interaction => {
-  // Slash commands
   if (interaction.isChatInputCommand()) {
     const { commandName } = interaction;
 
@@ -86,11 +102,12 @@ client.on('interactionCreate', async interaction => {
         return;
       }
       if (entry.status !== 'pending') {
-        await interaction.reply({ content: `Suggestion #${id} has already been ${entry.status}.`, ephemeral: true });
+        await interaction.reply({ content: `Suggestion #${id} is already ${entry.status}.`, ephemeral: true });
         return;
       }
 
       entry.status = commandName === 'accept-suggestion' ? 'accepted' : 'denied';
+      saveData();
 
       const channel = await client.channels.fetch(entry.channelId);
       const message = await channel.messages.fetch(entry.messageId);
@@ -101,7 +118,6 @@ client.on('interactionCreate', async interaction => {
     }
   }
 
-  // Category dropdown
   if (interaction.isStringSelectMenu() && interaction.customId === 'category_select') {
     const value = interaction.values[0];
 
@@ -124,7 +140,6 @@ client.on('interactionCreate', async interaction => {
     return;
   }
 
-  // Modal submit
   if (interaction.isModalSubmit() && interaction.customId.startsWith('modal_')) {
     const value = interaction.customId.slice('modal_'.length);
     const cat = config.categories.find(c => c.value === value);
@@ -138,7 +153,7 @@ client.on('interactionCreate', async interaction => {
     const id = ++counter;
 
     const entry = {
-      author: interaction.user,
+      authorTag: interaction.user.username,
       text,
       categoryLabel: cat.label,
       channelId: cat.channelId,
@@ -146,6 +161,7 @@ client.on('interactionCreate', async interaction => {
       upvoters: [],
       downvoters: [],
       status: 'pending',
+      timestamp: Date.now(),
     };
 
     const channel = await client.channels.fetch(cat.channelId);
@@ -153,15 +169,16 @@ client.on('interactionCreate', async interaction => {
 
     entry.messageId = msg.id;
     suggestions.set(id, entry);
+    saveData();
 
     await interaction.reply({ content: `Your suggestion has been submitted as **#${id}**!`, ephemeral: true });
     return;
   }
 
-  // Vote buttons
   if (interaction.isButton() && (interaction.customId.startsWith('upvote_') || interaction.customId.startsWith('downvote_'))) {
-    const [action, idStr] = interaction.customId.split('_');
-    const id = parseInt(idStr);
+    const parts = interaction.customId.split('_');
+    const action = parts[0];
+    const id = parseInt(parts[1]);
     const entry = suggestions.get(id);
 
     if (!entry || entry.status !== 'pending') {
@@ -171,8 +188,8 @@ client.on('interactionCreate', async interaction => {
 
     const userId = interaction.user.id;
     const isUpvote = action === 'upvote';
-    const primary   = isUpvote ? entry.upvoters   : entry.downvoters;
-    const secondary = isUpvote ? entry.downvoters  : entry.upvoters;
+    const primary   = isUpvote ? entry.upvoters  : entry.downvoters;
+    const secondary = isUpvote ? entry.downvoters : entry.upvoters;
 
     const idx = primary.indexOf(userId);
     if (idx !== -1) {
@@ -183,9 +200,10 @@ client.on('interactionCreate', async interaction => {
       if (sidx !== -1) secondary.splice(sidx, 1);
     }
 
+    saveData();
     await interaction.update({ embeds: [buildEmbed(entry, id)], components: [buildButtons(id)] });
   }
 });
 
-client.once('ready', () => console.log(`Online as ${client.user.tag}`));
+client.once('clientReady', () => console.log(`Online as ${client.user.tag}`));
 client.login(process.env.TOKEN);
